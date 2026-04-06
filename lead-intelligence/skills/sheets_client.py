@@ -1,13 +1,19 @@
 """
 Google Sheets writer for lead intelligence reports.
-Uses a service account for authentication (no OAuth browser flow needed).
+Uses Application Default Credentials (ADC) — no service account JSON key needed.
 
 One-time setup:
 1. Go to https://console.cloud.google.com
-2. Create a project → enable "Google Sheets API" + "Google Drive API"
-3. Create a Service Account → download JSON key → save to credentials/service-account.json
-4. Create a Google Sheet, share it with the service account email (Editor)
-5. Set GOOGLE_SHEET_ID and GOOGLE_CREDENTIALS_FILE in .env
+2. Enable "Google Sheets API" and "Google Drive API" for your project
+3. Run: gcloud auth application-default login
+   (opens a browser, sign in with your Google account)
+4. Create a Google Sheet (you own it, so no sharing needed)
+5. Copy the Sheet ID from the URL and set GOOGLE_SHEET_ID in .env
+
+ADC credential precedence (google-auth picks the first one found):
+  1. GOOGLE_APPLICATION_CREDENTIALS env var (if set)
+  2. gcloud ADC file (~/.config/gcloud/application_default_credentials.json)
+  3. GCE/GKE/Cloud Run metadata server (if running on GCP)
 """
 
 import os
@@ -17,25 +23,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-CREDS_FILE = os.getenv("GOOGLE_CREDENTIALS_FILE", "credentials/service-account.json")
 SHEET_ID = os.getenv("GOOGLE_SHEET_ID", "")
 SHEET_NAME = os.getenv("GOOGLE_SHEET_NAME", "Lead Intelligence")
 
 
 def _get_client():
-    """Return an authenticated gspread client."""
+    """Return an authenticated gspread client using ADC."""
     try:
         import gspread
-        from google.oauth2.service_account import Credentials
+        import google.auth
     except ImportError:
         raise RuntimeError(
             "Missing dependencies. Run: pip install gspread google-auth"
-        )
-
-    if not Path(CREDS_FILE).exists():
-        raise RuntimeError(
-            f"Service account file not found: {CREDS_FILE}\n"
-            "See CLAUDE.md > Google Sheets Setup for instructions."
         )
 
     if not SHEET_ID:
@@ -45,10 +44,19 @@ def _get_client():
         )
 
     scopes = [
-        "https://spreadsheets.google.com/feeds",
+        "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive",
     ]
-    creds = Credentials.from_service_account_file(CREDS_FILE, scopes=scopes)
+
+    try:
+        creds, _ = google.auth.default(scopes=scopes)
+    except google.auth.exceptions.DefaultCredentialsError:
+        raise RuntimeError(
+            "No Application Default Credentials found.\n"
+            "Run: gcloud auth application-default login\n"
+            "Then re-run this script."
+        )
+
     return gspread.authorize(creds)
 
 
@@ -229,5 +237,10 @@ def write_to_sheets(analysis: dict) -> str:
 
 
 def is_sheets_configured() -> bool:
-    """Check if Google Sheets is configured (credentials + sheet ID both present)."""
-    return bool(SHEET_ID) and Path(CREDS_FILE).exists()
+    """Check if Google Sheets is configured (sheet ID set + ADC available)."""
+    if not SHEET_ID:
+        return False
+    # Check if ADC credentials exist (gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS)
+    adc_path = Path.home() / ".config" / "gcloud" / "application_default_credentials.json"
+    explicit_creds = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+    return adc_path.exists() or bool(explicit_creds)

@@ -51,13 +51,15 @@ python run.py
 
 Or ask Claude: "Run the lead analysis. Pull fresh data and generate today's report."
 
-## Google Sheets Setup (one-time)
-1. Go to https://console.cloud.google.com → create a project
-2. Enable "Google Sheets API" and "Google Drive API"
-3. Create a Service Account → download JSON key → save to `credentials/service-account.json`
-4. Create a Google Sheet, share it with the service account email (editor access)
-5. Copy the Sheet ID from the URL and add to `.env` as `GOOGLE_SHEET_ID`
-6. Uncomment `GOOGLE_CREDENTIALS_FILE` and `GOOGLE_SHEET_ID` in `.env`
+## Google Sheets Setup (one-time, uses ADC — no service account key file needed)
+1. Go to https://console.cloud.google.com → create or select a project
+2. Enable **Google Sheets API** and **Google Drive API**
+3. Run in your terminal: `gcloud auth application-default login`
+   - Opens a browser, sign in with your Google account
+   - Credentials are saved to `~/.config/gcloud/application_default_credentials.json`
+4. Create a Google Sheet (it's in your account — no sharing required)
+5. Copy the Sheet ID from the URL (the long string between `/d/` and `/edit`)
+6. Add to `.env`: `GOOGLE_SHEET_ID=your-sheet-id-here`
 
 ## Dependencies
 ```bash
@@ -78,6 +80,8 @@ pip install requests python-dotenv gspread google-auth
 | `FUB_LEAD_SOURCES` | Comma-separated source names to analyze |
 | `TRACKING_MODE` | `team` or `solo` |
 | `MONTHLY_SPEND` | Dollar amount for cost/ROI (blank = skip) |
-| `GOOGLE_CREDENTIALS_FILE` | Path to service account JSON |
 | `GOOGLE_SHEET_ID` | Google Sheet ID from URL |
 | `REPORT_OUTPUT` | `sheets`, `markdown`, or `both` |
+
+> **Auth note:** Google Sheets uses Application Default Credentials (ADC).
+> No JSON key file required. Just run `gcloud auth application-default login` once.
